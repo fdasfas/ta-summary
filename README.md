@@ -2,11 +2,11 @@
 
 自用的行情数据压缩与技术指标汇总脚本，仅作个人备份。
 
-> 说明：本仓库的代码、测试及本篇 README 均由 AI 辅助生成（Vibe Coding 产物），作者本人不懂编程，不懂数学，不懂金融，仅作个人日常留档。如发现问题或有改进建议，欢迎提 Issue，方便后续自用优化。
+> 说明：本仓库的代码、测试及本篇 README 均由 AI 辅助生成（Vibe Coding 产物），作者本人不懂编程，仅作个人日常留档。如发现问题或有改进建议，欢迎提 Issue，方便后续自用优化。
 
 ## 简介
 
-将本地日线/周线 OHLCV 表格（仅依赖 `pandas` 和 `numpy`）压缩为紧凑的结构化文本/JSON 摘要，主要包含：
+将本地日线/周线 OHLCV 表格（仅依赖 `pandas` 和 `numpy`，不含联网与取数逻辑）压缩为紧凑的结构化文本/JSON 摘要，主要包含：
 
 - 常用指标计算（MA、MACD、布林带、RSI14、ATR14、可选 KDJ），数据不足时留空。
 - 对数空间拐点压缩（`extract_pip_path`），将价格序列压缩为主要波段拐点并标注每段涨跌幅。
@@ -48,3 +48,45 @@
     "5年周线波段拐点": "22-01(40.89) -24%→ 22-07(31.01) +18%→ 23-01(36.68) -36%→ 23-07(23.57) +28%→ 24-02(30.21) -36%→ 24-08(19.36) +31%→ 25-03(25.34) -29%→ 25-10(17.91) +37%→ 现(24.6)"
   }
 }
+```
+
+## 用法
+
+需要 Python 3.11+，`pandas` 与 `numpy`。将 `ta_summary/` 放入项目目录或执行 `pip install -e .` 即可调用：
+
+```python
+import json
+import pandas as pd
+import ta_summary as ts
+
+df = pd.read_csv("daily.csv")  # 需包含 date, open, high, low, close, volume
+df = ts.add_base_indicators(df, include_ma10=True, include_ma250=True)
+price = float(df.iloc[-1]["close"])
+last_date = str(df.iloc[-1]["date"])
+
+out = {
+    "当日K线": ts.describe_today_bar(df, None),
+    "MACD": ts.describe_macd(df),
+    "量能": ts.describe_volume(df, quote_time=f"{last_date} 11:30:00"),
+    "250日位置": ts.describe_range_position(df, price, tail_n=250),
+    "250日波段拐点": ts.extract_pip_path(df, max_k=10, tail_n=250),
+    "周线结构": ts.summarize_weekly_structure(df, price, last_daily_date=last_date, quote_time=f"{last_date} 11:30:00"),
+}
+print(json.dumps(out, ensure_ascii=False, indent=2))
+```
+
+离线测试：
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## 免责声明
+
+- 本项目仅作个人学习与代码备份，不构成任何投资建议或买卖依据。
+- 全部内容由 AI 辅助生成，作者不懂代码，不对公式准确性、边界情况或输出结果作任何保证。
+- 使用本项目代码或输出所产生的任何后果与损失，均由使用者自行承担。
+
+## License
+
+[MIT License](./LICENSE)
