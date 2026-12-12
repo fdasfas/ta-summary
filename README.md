@@ -13,6 +13,16 @@
 - 区间高低点位置与收盘分位、阶段涨跌幅、基准超额收益差。
 - 盘中成交量与成交额折算及历史分位。
 
+### 关于拐点压缩（PIP）
+
+`extract_pip_path` 基于 Chung et al. (2001) 提出的 **PIP（Perceptually Important Points，感知重要点）** 算法实现：以区间首尾为初始锚点，迭代选取距当前连线垂直距离（$L_\infty$）最大的点，直至达到节点上限（默认 10 个）或最大偏离低于停止阈值（`min_dev=0.015`）。
+
+结合日常看盘需求，在原算法基础上做了三处小改动：
+
+1. **对数价格空间计算偏离**：在 $\ln(\text{close})$ 而非原始价格上计算垂直距离，使高价股、低价股及复权前后的拐点提取满足尺度不变性，同时保持涨跌幅对称。
+2. **合并连续同向中间节点**：原始 PIP 在单边阶梯走势中会选出连续同向的过渡点；合并后内部节点严格交替为波峰与波谷，只保留实际转折点。
+3. **箭头标注连续涨跌幅与双尺度覆盖**：相邻拐点间直接标注区间涨跌幅（如 `-24%→`、`+18%→`），不引入人为的幅度截断阈值，避免边界附近的突变；同时覆盖近 250 日线与近 5 年周线（260 周）两个周期。
+
 ## 输出示例
 
 ```json
@@ -38,45 +48,3 @@
     "5年周线波段拐点": "22-01(40.89) -24%→ 22-07(31.01) +18%→ 23-01(36.68) -36%→ 23-07(23.57) +28%→ 24-02(30.21) -36%→ 24-08(19.36) +31%→ 25-03(25.34) -29%→ 25-10(17.91) +37%→ 现(24.6)"
   }
 }
-```
-
-## 用法
-
-需要 Python 3.11+，`pandas` 与 `numpy`。将 `ta_summary/` 放入项目目录或执行 `pip install -e .` 即可调用：
-
-```python
-import json
-import pandas as pd
-import ta_summary as ts
-
-df = pd.read_csv("daily.csv")  # 需包含 date, open, high, low, close, volume
-df = ts.add_base_indicators(df, include_ma10=True, include_ma250=True)
-price = float(df.iloc[-1]["close"])
-last_date = str(df.iloc[-1]["date"])
-
-out = {
-    "当日K线": ts.describe_today_bar(df, None),
-    "MACD": ts.describe_macd(df),
-    "量能": ts.describe_volume(df, quote_time=f"{last_date} 11:30:00"),
-    "250日位置": ts.describe_range_position(df, price, tail_n=250),
-    "250日波段拐点": ts.extract_pip_path(df, max_k=10, tail_n=250),
-    "周线结构": ts.summarize_weekly_structure(df, price, last_daily_date=last_date, quote_time=f"{last_date} 11:30:00"),
-}
-print(json.dumps(out, ensure_ascii=False, indent=2))
-```
-
-离线测试：
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-## 免责声明
-
-- 本项目仅作个人学习与代码备份，不构成任何投资建议或买卖依据。
-- 全部内容由 AI 辅助生成，作者不懂代码，不对公式准确性、边界情况或输出结果作任何保证。
-- 使用本项目代码或输出所产生的任何后果与损失，均由使用者自行承担。
-
-## License
-
-[MIT License](./LICENSE)
