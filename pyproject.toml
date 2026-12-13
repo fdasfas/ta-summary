@@ -7,7 +7,7 @@ name = "ta-summary"
 version = "0.1.0"
 description = "Personal backup of simple OHLCV indicator and compression scripts"
 readme = "README.md"
-license = {text = "MIT"}
+license = {text = "PolyForm-Noncommercial-1.0.0"}
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0",
