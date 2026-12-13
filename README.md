@@ -1,92 +1,101 @@
 # ta-summary
 
-自用的行情数据压缩与技术指标汇总脚本，仅作个人备份。
+A personal backup of the Python scripts I use to summarize price and volume data. They work on local pandas DataFrames. All data stays local, and the scripts make no network requests.
 
-> 说明：本仓库的代码、测试及本篇 README 均由作者与 Gemini 协作生成（Vibe Coding 产物），作者本人不懂编程，不懂数学，不懂金融，不懂AI，仅作个人日常留档。如发现问题或有改进建议，欢迎提 Issue，方便后续自用优化。
+I put the code and tests together with Gemini. I’m a beginner in programming, mathematics, finance, and AI. If you spot a calculation error, a small example in an issue would help me reproduce it.
 
-## 简介
+## What the scripts do
 
-将本地日线/周线 OHLCV 表格（仅依赖 `pandas` 和 `numpy`，不含联网与取数逻辑）压缩为紧凑的结构化文本/JSON 摘要，主要包含：
+- Calculate moving averages, MACD, Bollinger Bands, RSI(14), ATR(14), and optionally KDJ. Indicators that need more history are left blank.
+- Reduce a series of closing prices to a short sequence of dated turning points, with the percentage change between each pair.
+- Report where the latest price falls within the high–low range and how it ranks against historical closes.
+- Calculate returns over several periods and compare them with a benchmark you supply.
+- Estimate full-session volume and turnover from partial data and compare them with recent history.
 
-- 常用指标计算（MA、MACD、布林带、RSI14、ATR14、可选 KDJ），数据不足时留空。
-- 对数空间拐点压缩（`extract_pip_path`），将价格序列压缩为主要波段拐点并标注每段涨跌幅。
-- 区间高低点位置与收盘分位、阶段涨跌幅、基准超额收益差。
-- 盘中成交量与成交额折算及历史分位。
+**Market assumptions.** Intraday estimates use a 240-minute session split into 09:30–11:30 and 13:00–15:00, in exchange local time. The default volume curve and the combined turnover calculation are specific to the Shanghai and Shenzhen markets. Check these assumptions before using those functions elsewhere.
 
-### 关于拐点压缩（PIP）
+## Quick start
 
-`extract_pip_path` 基于 Chung et al. (2001) 提出的 **PIP（Perceptually Important Points，感知重要点）** 算法实现：以区间首尾为初始锚点，迭代选取距当前连线垂直距离（$L_\infty$）最大的点，直至达到节点上限（默认 10 个）或最大偏离低于停止阈值（`min_dev=0.015`）。
+Requires Python 3.11+, pandas 2.0+, and NumPy 1.24+. From the repository root, install the package in editable mode.
 
-结合日常看盘需求，在原算法基础上做了三处小改动：
-
-1. **对数价格空间计算偏离**：在 $\ln(\text{close})$ 而非原始价格上计算垂直距离，使高价股、低价股及复权前后的拐点提取满足尺度不变性，同时保持涨跌幅对称。
-2. **合并连续同向中间节点**：原始 PIP 在单边阶梯走势中会选出连续同向的过渡点；合并后内部节点严格交替为波峰与波谷，只保留实际转折点。
-3. **箭头标注连续涨跌幅与双尺度覆盖**：相邻拐点间直接标注区间涨跌幅（如 `-24%→`、`+18%→`），不引入人为的幅度截断阈值，避免边界附近的突变；同时覆盖近 250 日线与近 5 年周线（260 周）两个周期。
-
-## 输出示例
-
-```json
-{
-  "当日K线": "+0.90% (开24.48/高25.04/低24.16/收24.6)",
-  "均线": "MA5:24.65→ MA10:24.55↑ MA20:24.39↑ MA60:23.91↑ MA120:23.2↑ MA250:21.64↑",
-  "MACD": "零轴上多头，红柱缩短 (DIF=0.19, DEA=0.19 | 价破30期高,DIF:0.2→0.22)",
-  "RSI14": 56.3,
-  "ATR14": 0.88,
-  "量能": "5日均量比3.23x (盘中W型折算, 近60日100%分位)",
-  "阶段涨跌": {
-    "5日%": 0.0,
-    "20日%": 1.57,
-    "60日%": 6.68
-  },
-  "250日位置": "18.18(25-10-27,248日前) - 25.28(26-10-05,3日前) | 距高-2.7%, 距低+35.3%, 区间位置90%, 收盘99%分位",
-  "250日波段拐点": "25-10-24(18.7) +13%→ 26-02-19(21.16) -2.2%→ 26-03-05(20.7) +8.9%→ 26-05-19(22.54) -3.1%→ 26-05-20(21.84) +6.6%→ 26-06-24(23.29) -3%→ 26-07-01(22.6) +8.8%→ 现(24.6)",
-  "周线结构": {
-    "均线": "MA5:24.47↑ MA10:24.17↑ MA20:23.53↑ MA60:21.16↑ MA120:21.59↑",
-    "MACD": "零轴上多头，红柱缩短 (DIF=0.781, DEA=0.762 | 价破30期高,DIF:0.79→0.785)",
-    "量能": "5周均量比1.38x (日均折算(3.6/5日), 近60周100%分位)",
-    "5年位置": "17.34(25-09,55周前) - 41.64(22-01,248周前) | 距高-40.9%, 距低+41.9%, 区间位置30%, 收盘51%分位",
-    "5年周线波段拐点": "22-01(40.89) -24%→ 22-07(31.01) +18%→ 23-01(36.68) -36%→ 23-07(23.57) +28%→ 24-02(30.21) -36%→ 24-08(19.36) +31%→ 25-03(25.34) -29%→ 25-10(17.91) +37%→ 现(24.6)"
-  }
-}
+```sh
+python -m pip install -e .
 ```
 
-## 用法
+Alternatively, copy `ta_summary/` into a project that already has pandas and NumPy installed.
 
-需要 Python 3.11+，`pandas` 与 `numpy`。将 `ta_summary/` 放入项目目录或执行 `pip install -e .` 即可调用：
+Use a CSV with one row per trading day, oldest first. Include `date` (YYYY-MM-DD), `open`, `high`, `low`, `close`, and `volume`. The example assumes the last row covers a completed session.
 
 ```python
 import json
 import pandas as pd
 import ta_summary as ts
 
-df = pd.read_csv("daily.csv")  # 需包含 date, open, high, low, close, volume
-df = ts.add_base_indicators(df, include_ma10=True, include_ma250=True)
-price = float(df.iloc[-1]["close"])
-last_date = str(df.iloc[-1]["date"])
+daily = pd.read_csv("daily.csv")
+daily = ts.add_base_indicators(daily, include_ma10=True, include_ma250=True)
+last = daily.iloc[-1]
+price = float(last["close"])
+date = str(last["date"])
 
-out = {
-    "当日K线": ts.describe_today_bar(df, None),
-    "MACD": ts.describe_macd(df),
-    "量能": ts.describe_volume(df, quote_time=f"{last_date} 11:30:00"),
-    "250日位置": ts.describe_range_position(df, price, tail_n=250),
-    "250日波段拐点": ts.extract_pip_path(df, max_k=10, tail_n=250),
-    "周线结构": ts.summarize_weekly_structure(df, price, last_daily_date=last_date, quote_time=f"{last_date} 11:30:00"),
+summary = {
+    "latest_bar": ts.describe_today_bar(daily, None),
+    "macd": ts.describe_macd(daily),
+    "volume": ts.describe_volume(daily, quote_time=f"{date} 15:00:00"),
+    "range_250d": ts.describe_range_position(daily, price, tail_n=250),
+    "path_250d": ts.extract_pip_path(daily, max_k=10, tail_n=250),
+    "weekly": ts.summarize_weekly_structure(
+        daily, price, last_daily_date=date, quote_time=f"{date} 15:00:00"
+    ),
 }
-print(json.dumps(out, ensure_ascii=False, indent=2))
+print(json.dumps(summary, ensure_ascii=False, indent=2))
 ```
 
-离线测试：
+For a partial session, pass the actual quote time to both functions that take `quote_time`.
 
-```bash
-python3 -m unittest discover -s tests -v
+## Reading the output
+
+The example below is an English rendering of selected fields. The package currently returns Chinese text and uses Chinese keys inside nested summaries.
+
+```json
+{
+  "latest_bar": "+0.90% (open 24.48, high 25.04, low 24.16, close 24.60)",
+  "range_250d": "18.18 to 25.28 | 2.7% below high | 35.3% above low | 90% of range | 99th percentile of closes",
+  "path_250d": "25-10-24(18.7) +13%→ 26-02-19(21.16) -2.2%→ 26-03-05(20.7) +8.9%→ 26-05-19(22.54) -3.1%→ 26-05-20(21.84) +6.6%→ 26-06-24(23.29) -3%→ 26-07-01(22.6) +8.8%→ latest(24.6)"
+}
 ```
 
-## 免责声明
+A price can sit 90% of the way from the low to the high while exceeding nearly 99% of past closes. The first figure uses the two extremes. The second uses the distribution of closing prices.
 
-- 本项目仅作个人学习与代码备份，不构成任何投资建议或买卖依据。
-- 全部内容由 Gemini 辅助生成，作者不懂代码，不对公式准确性、边界情况或输出结果作任何保证。
-- 使用本项目代码或输出所产生的任何后果与损失，均由使用者自行承担。
+On a moving average, ↑, ↓, and → mean the average rose, fell, or stayed flat compared with its previous valid value. On a price path, the percentage before each arrow measures the change to the next point. The dates show how long each move took.
+
+## How the price path is compressed
+
+`extract_pip_path` uses the Perceptually Important Points (PIP) method described by Chung et al. (2001). It starts with the first and last closes and connects them with a straight line in log-price space. At each step it adds the point with the largest vertical gap from the current line segments.
+
+Selection stops at 10 points by default, or sooner if the largest remaining gap is below `min_dev=0.015` (roughly 1.5% from the fitted price). Multiplying every price by the same positive factor leaves the selected dates unchanged.
+
+The function then removes intermediate points along consecutive moves in the same direction. This can leave fewer than 10 points. The daily summary uses up to 250 trading days, and the weekly summary uses up to 260 weeks.
+
+The last point always represents the latest close. As new bars arrive, earlier points can change. The path is a retrospective sketch of the series.
+
+## Offline tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+## Acknowledgment
+
+If you publish your own implementation and this project helped shape how you summarize price paths or present indicators, I’d appreciate a brief credit in your README, documentation, or article. A single line is plenty.
+
+> The price path format was inspired by [ta-summary](https://github.com/fdasfas/ta-summary).
+
+This acknowledgment is optional. If you share the code or a modified version, please follow the notice requirements in the [license](./LICENSE).
+
+## Disclaimer
+
+I keep these scripts for personal study and reference. They come without any guarantee of accuracy, completeness, or fitness for a particular use. Check the calculations and edge cases yourself. Nothing here constitutes investment advice or a recommendation to buy or sell. You are responsible for your decisions and any resulting losses.
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](./LICENSE)（仅限个人学习、研究等非商业用途，禁止商业使用。）
+[PolyForm Noncommercial License 1.0.0](./LICENSE). Commercial use is outside the scope of this license.
